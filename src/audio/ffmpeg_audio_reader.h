@@ -51,6 +51,7 @@ public:
 	bool SetInputFormat(const char *name);
 	bool SetInputSampleRate(int sample_rate);
 	bool SetInputChannels(int channels);
+	void SetSeek(int seek_ms);
 
 	void SetOutputSampleRate(int sample_rate) { m_output_sample_rate = sample_rate; }
 	void SetOutputChannels(int channels) { m_output_channels = channels; }
@@ -88,6 +89,7 @@ private:
 	AVPacket *m_packet = nullptr;
 	AVFrame *m_frame = nullptr;
 
+	int m_seek_ms = 0;
 	int m_output_sample_rate = 0;
 	int m_output_channels = 0;
 
@@ -127,6 +129,10 @@ inline bool FFmpegAudioReader::SetInputChannels(int channels) {
     return av_dict_set(&m_input_opts, "ch_layout", buf, 0) >= 0;
 }
 
+inline void FFmpegAudioReader::SetSeek(int seek_ms) {
+	m_seek_ms = seek_ms;
+}
+
 inline bool FFmpegAudioReader::Open(const std::string &file_name) {
 	int ret;
 
@@ -156,7 +162,7 @@ inline bool FFmpegAudioReader::Open(const std::string &file_name) {
 		return false;
 	}
 	m_stream_index = ret;
-	auto stream = m_format_ctx->streams[m_stream_index];
+	const auto* stream = m_format_ctx->streams[m_stream_index];
 
 	m_codec_ctx = avcodec_alloc_context3(codec);
 	m_codec_ctx->request_sample_fmt = AV_SAMPLE_FMT_S16;
@@ -170,6 +176,14 @@ inline bool FFmpegAudioReader::Open(const std::string &file_name) {
 	ret = avcodec_open2(m_codec_ctx, codec, nullptr);
 	if (ret < 0) {
 		SetError("Could not open the codec", ret);
+		return false;
+	}
+
+	const int64_t timestamp = (int64_t)m_seek_ms * stream->time_base.den / (stream->time_base.num * 1000);
+	ret = av_seek_frame(m_format_ctx, m_stream_index, timestamp, AVSEEK_FLAG_BACKWARD);
+        // ret = avformat_seek_file(m_format_ctx, m_stream_index, timestamp, timestamp, timestamp, 0);
+	if (ret < 0) {
+		SetError("Could not seek FIXME ", ret);
 		return false;
 	}
 

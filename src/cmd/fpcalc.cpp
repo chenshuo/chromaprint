@@ -25,6 +25,7 @@ static int g_input_channels = 0;
 static int g_input_sample_rate = 0;
 static double g_max_duration = 120;
 static double g_max_chunk_duration = 0;
+static double g_seek_sec = 0;
 static bool g_overlap = false;
 static bool g_raw = false;
 static bool g_signed = false;
@@ -44,6 +45,7 @@ const char *g_help =
 	"  -channels NUM  Set the number of channels in the input audio\n"
 	"  -length SECS   Restrict the duration of the processed input audio (default 120)\n"
 	"  -chunk SECS    Split the input audio into chunks of this duration\n"
+        "  -seek SECS     Seek\n"
 	"  -algorithm NUM Set the algorithm method (default 2)\n"
 	"  -overlap       Overlap the chunks slightly to make sure audio on the edges is fingerprinted\n"
 	"  -ts            Output UNIX timestamps for chunked results, useful when fingerprinting real-time audio stream\n"
@@ -95,6 +97,15 @@ static void ParseOptions(int &argc, char **argv) {
 			auto value = atof(argv[i + 1]);
 			if (value >= 0) {
 				g_max_chunk_duration = value;
+			} else {
+				fprintf(stderr, "ERROR: The argument for %s must be a positive number\n", argv[i]);
+				exit(2);
+			}
+			i++;
+		} else if (!strcmp(argv[i], "-seek") && i + 1 < argc) {
+			auto value = atof(argv[i + 1]);
+			if (value >= 0) {
+				g_seek_sec = value;
 			} else {
 				fprintf(stderr, "ERROR: The argument for %s must be a positive number\n", argv[i]);
 				exit(2);
@@ -428,6 +439,9 @@ int fpcalc_main(int argc, char **argv) {
 			fprintf(stderr, "ERROR: Invalid sample rate\n");
 			return 2;
 		}
+	}
+        if (g_seek_sec) {
+		reader.SetSeek(g_seek_sec * 1000);
 	}
 
 	ChromaprintContext *chromaprint_ctx = chromaprint_new(g_algorithm);
